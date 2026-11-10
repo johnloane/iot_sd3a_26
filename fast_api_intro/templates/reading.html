@@ -3,7 +3,7 @@
   <div class="d-flex align-items-start gap-4">
     <img
       class="rounded-circle article-img flex-shrink-0"
-      src="{{ url_for(reading.author.image_path}}"
+      src="{{ reading.author.image_path}}"
       alt="{{ reading.author.username }}'s profile picture"
       width="64"
       height="64"
@@ -13,11 +13,11 @@
       <div class="article-metadata mb-2">
         <a class="me-2" href="#">{{ reading.sensor }}</a>
         <small class="text-body-secondary"
-          >{{ reading.date_posted.strftime("%d %b,B, %Y") }}</small
+          >{{ reading.datetimestamp.strftime("%d %B, %Y") }}</small
         >
       </div>
-      <h2 class="article-title">{{ reading.sensor }}</h2>
-      <p class="article-content">{{ reading.content }}</p>
+      <h2 class="article-title">{{ reading.name }}</h2>
+      <p class="article-content">{{ reading.value }}</p>
       <!-- Only show edit/delete options if the user is the author -->
       <!-- TODO: Add user authentication and authorization -->
       <div class="post-actions mt-3 pt-3 border-top">

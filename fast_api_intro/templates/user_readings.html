@@ -15,18 +15,18 @@
       <div class="article-metadata mb-2">
         <a
           class="me-2"
-          href="{{ url_for('user_posts', user_id=reading.author.id) }}"
+          href="{{ url_for('user_readings', user_id=reading.author.id) }}"
           >{{ reading.author.username }}</a
         >
         <small class="text-body-secondary"
-          >{{ reading.date_posted.strftime("%B %d, %Y") }}</small
+          >{{ reading.datetimestamp.strftime("%B %d, %Y") }}</small
         >
       </div>
       <h2>
         <a
           class="article-title"
-          href="{{ url_for('home', reading_id=reading.id) }}"
-          >{{ reading.sensor }}</a
+          href="{{ url_for('reading_page', reading_id=reading.id) }}"
+          >{{ reading.name }}</a
         >
       </h2>
       <p class="article-content">{{ reading.content }}</p>

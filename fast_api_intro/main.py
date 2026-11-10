@@ -4,13 +4,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from schemas import ReadingCreate, ReadingResponse, UserCreate, UserResponse
+from schemas import ReadingCreate, ReadingResponse, ReadingUpdate, UserCreate, UserResponse, UserUpdate
 from typing import Annotated
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 import models
 from database import Base, engine, get_db
-
 
 
 
@@ -55,7 +54,61 @@ def reading_page(request: Request, reading_id: int, db: Annotated[Session, Depen
         return templates.TemplateResponse(request, "reading.html",{"reading":reading, "title":title})
     raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="Sensor reading not found")
 
-@app.get("/user/{user_id}/readings", include_in_schema=False, name="user_posts")
+
+@app.put("/api/readings/{reading_id}", response_model=ReadingResponse)
+def update_reading_full(
+    reading_id : int,
+    reading_data : ReadingCreate,
+    db: Annotated[Session, Depends(get_db)],
+):
+    result = db.execute(select(models.Reading).where(models.Reading.id == reading_id))
+    reading = result.scalars().first()
+    if not reading:
+        raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="Reading not found")
+    if reading_data.user_id != reading.user_id:
+        result = db.execute(select(models.User).where(models.User.id == reading_data.user_id))
+        user = result.scalars().first()
+        if not user:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="Reading not found")
+    reading.name = reading_data.name
+    reading.value = reading_data.value
+    reading.user_id  = reading_data.user_id
+    db.commit()
+    db.refresh(reading)
+    return reading
+
+
+@app.patch("/api/readings/{reading_id}", response_model = ReadingResponse)
+def update_reading_partial(
+    reading_id: int,
+    reading_data: ReadingUpdate,
+    db: Annotated[Session, Depends(get_db)],
+):
+    result = db.execute(select(models.Reading).where(models.Reading.id == reading_id))
+    reading = result.scalars().first()
+    if not reading:
+        raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="Reading not found")
+    update_data = reading_data.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(reading, field, value)
+    db.commit()
+    db.refresh(reading)
+    return reading
+
+
+@app.delete("/api/readings/{reading_id}", status_code = status.HTTP_204_NO_CONTENT)
+def delete_reading(reading_id: int, db: Annotated[Session, Depends(get_db)],):
+    result = db.execute(select(models.Reading).where(models.Reading.id == reading_id))
+    reading = result.scalars().first()
+    if not reading:
+        raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="Reading not found")
+    db.delete(reading)
+    db.commit()
+    
+
+
+
+@app.get("/user/{user_id}/readings", include_in_schema=False, name="user_readings")
 def user_readings_page(request: Request, user_id:int, db: Annotated[Session, Depends(get_db)]):
     result = db.execute(select(models.User).where(models.User.id == user_id))
     user = result.scalars().first()
@@ -87,10 +140,45 @@ def create_user(user : UserCreate, db: Annotated[Session, Depends(get_db)]):
 @app.get("/api/user/{user_id}", response_model = UserResponse)
 def get_user(user_id: int, db: Annotated[Session, Depends(get_db)]):
     result = db.execute(select(models.User).where(models.User.id == user_id))
-    user = result.scalars.first()
+    user = result.scalars().first()
     if user:
         return user
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+
+@app.patch("/api/user/{user_id}", response_model = UserResponse)
+def update_user(
+    user_id: int,
+    user_update: UserUpdate,
+    db: Annotated[Session, Depends(get_db)]
+):
+    result = db.execute(select(models.User).where(models.User.id == user_id))
+    user = result.scalars().first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if user_update.username is not None and user_update.username != user.username:
+        result = db.execute(select(models.User).where(models.User.username == user_update.username))
+        existing_user = result.scalars().first()
+        if existing_user:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST,
+                                detail="Username already exists")
+    if user_update.email is not None and user_update.email != user.email:
+        result = db.execute(select(models.User).where(models.User.email == user_update.email))
+        existing_email = result.scalars().first()
+        if existing_email:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST,
+                            detail="Username already exists")
+    if user_update.username is not None:
+        user.username = user_update.username
+    if user_update.email is not None:
+            user.email = user_update.email 
+    if user_update.image_file is not None:
+            user.image_file = user_update.image_file
+    db.commit()
+    db.refresh(user)
+    return user
+    
+    
 
 @app.get("/api/user/{user_id}/readings", response_model = list[ReadingResponse])
 def get_user_readings(user_id:int, db: Annotated[Session, Depends(get_db)]):
@@ -105,7 +193,7 @@ def get_user_readings(user_id:int, db: Annotated[Session, Depends(get_db)]):
 
 @app.get("/api/sensor_readings", response_model=list[ReadingResponse])
 def get_sensor_readings(db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(models.Reading)
+    result = db.execute(select(models.Reading))
     sensor_readings = result.scalars().all()
     return sensor_readings
 
@@ -126,8 +214,8 @@ def create_reading(reading: ReadingCreate, db: Annotated[Session, Depends(get_db
     if not user:
         raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="User reading not found")
     new_reading = models.Reading(
-        name = reading.sensor,
-        value = reading.content,
+        name = reading.name,
+        value = reading.value,
         user_id =  reading.user_id
     )
     db.add(new_reading)
