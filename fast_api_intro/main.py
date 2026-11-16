@@ -51,14 +51,14 @@ app.mount("/media", StaticFiles(directory="media"), name = "media")
 @app.get("/", include_in_schema=False, name="home")
 @app.get("/temp_sensor_readings", include_in_schema=False, name = "temp_sensor_readings")
 async def home(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
-    result = await db.execute(select(models.Reading).options(selectinload(models.Post.author)),)
+    result = await db.execute(select(models.Reading).options(selectinload(models.Reading.author)),)
     readings = result.scalars().all()
     return templates.TemplateResponse(request, "home.html", {"sensor_readings":readings, "title":"IoT sensor readings"})
 
 
 @app.get("/readings/{reading_id}", include_in_schema=False)
 async def reading_page(request: Request, reading_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
-    result = await db.execute(select(models.Reading).options(selectinload(models.Post.author)).where(models.Reading.id == reading_id))
+    result = await db.execute(select(models.Reading).options(selectinload(models.Reading.author)).where(models.Reading.id == reading_id))
     reading = result.scalars().first()
     if reading:
         title = reading.name[:50]
@@ -72,7 +72,7 @@ async def update_reading_full(
     reading_data : ReadingCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    result = await db.execute(select(models.Reading).options(selectinload(models.Post.author)).where(models.Reading.id == reading_id))
+    result = await db.execute(select(models.Reading).options(selectinload(models.Reading.author)).where(models.Reading.id == reading_id))
     reading = result.scalars().first()
     if not reading:
         raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="Reading not found")
@@ -95,7 +95,7 @@ async def update_reading_partial(
     reading_data: ReadingUpdate,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    result = await db.execute(select(models.Reading).options(selectinload(models.Post.author)).where(models.Reading.id == reading_id))
+    result = await db.execute(select(models.Reading).options(selectinload(models.Reading.author)).where(models.Reading.id == reading_id))
     reading = result.scalars().first()
     if not reading:
         raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="Reading not found")
@@ -125,7 +125,7 @@ async def user_readings_page(request: Request, user_id:int, db: Annotated[AsyncS
     user = result.scalars().first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    result = await db.execute(select(models.Reading).options(selectinload(models.Post.author)).where(models.Reading.user_id == user_id))
+    result = await db.execute(select(models.Reading).options(selectinload(models.Reading.author)).where(models.Reading.user_id == user_id))
     readings = result.scalars().all()
     return templates.TemplateResponse(request, "user_readings.html", {"readings":readings, "user":user, "title":f"{user.username}'s readings"})
 
@@ -202,18 +202,18 @@ async def delete_user(user_id:int, db: Annotated[AsyncSession, Depends(get_db)])
 
 @app.get("/api/user/{user_id}/readings", response_model = list[ReadingResponse])
 async def get_user_readings(user_id:int, db: Annotated[AsyncSession, Depends(get_db)]):
-    result = await db.execute(select(models.User).options(selectinload(models.Post.author)).where(models.User.id == user_id))
+    result = await db.execute(select(models.User).options(selectinload(models.Reading.author)).where(models.User.id == user_id))
     user = result.scalars().first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    result = await db.execute(select(models.Reading).options(selectinload(models.Post.author)).where(models.Reading.user_id == user_id))
+    result = await db.execute(select(models.Reading).options(selectinload(models.Reading.author)).where(models.Reading.user_id == user_id))
     readings = result.scalars().all()
     return readings
         
 
 @app.get("/api/sensor_readings", response_model=list[ReadingResponse])
 async def get_sensor_readings(db: Annotated[AsyncSession, Depends(get_db)]):
-    result = await db.execute(select(models.Reading.options(selectinload(models.Post.author))))
+    result = await db.execute(select(models.Reading.options(selectinload(models.Reading.author))))
     sensor_readings = result.scalars().all()
     return sensor_readings
 
@@ -229,7 +229,7 @@ async def get_reading(reading_id: int, db: Annotated[AsyncSession, Depends(get_d
 
 @app.post("/api/readings", response_model=ReadingResponse, status_code=status.HTTP_201_CREATED)
 async def create_reading(reading: ReadingCreate, db: Annotated[AsyncSession, Depends(get_db)]):
-    result = await db.execute(select(models.User).options(selectinload(models.Reading.author)).where(models.User.id == Reading.user_id))
+    result = await db.execute(select(models.User).where(models.User.id == reading.user_id))
     user = result.scalars().first()
     if not user:
         raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="User reading not found")
